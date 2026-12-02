@@ -18,6 +18,7 @@ class DBHoneybadger:
 
     @staticmethod
     def execute(sql, start, params=None):
+        duration = get_duration(start)
         db_config = honeybadger.config.insights_config.db
         if db_config.disabled:
             return
@@ -31,7 +32,7 @@ class DBHoneybadger:
 
         data = {
             "query": sql,
-            "duration": get_duration(start),
+            "duration": duration,
         }
 
         if params and db_config.include_params:
