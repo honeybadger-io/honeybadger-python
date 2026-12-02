@@ -3,6 +3,20 @@ All notable changes to this project will be documented in this file. See [Keep a
 CHANGELOG](http://keepachangelog.com/) for how to update this file. This project
 adheres to [Semantic Versioning](http://semver.org/).
 
+## [1.3.1](https://github.com/honeybadger-io/honeybadger-python/compare/v1.3.0...v1.3.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* avoid quadratic regex cost (and inflated query durations) from default db query exclusions ([#282](https://github.com/honeybadger-io/honeybadger-python/issues/282)) ([5e22fc8](https://github.com/honeybadger-io/honeybadger-python/commit/5e22fc8beb82925417c37c5d7d70965b68a7fb0a))
+* match whole table names in default db query exclusions ([#285](https://github.com/honeybadger-io/honeybadger-python/issues/285)) ([d6550de](https://github.com/honeybadger-io/honeybadger-python/commit/d6550deaa951f5ab724e1a9e2e3212180e60cf51)), closes [#283](https://github.com/honeybadger-io/honeybadger-python/issues/283)
+* never raise from db instrumentation into the application ([#286](https://github.com/honeybadger-io/honeybadger-python/issues/286)) ([4cb6286](https://github.com/honeybadger-io/honeybadger-python/commit/4cb62868c0187ac29443d1ded6db3e89fb45e854)), closes [#284](https://github.com/honeybadger-io/honeybadger-python/issues/284)
+
+
+### Documentation
+
+* trim README and point to docs site ([#276](https://github.com/honeybadger-io/honeybadger-python/issues/276)) ([f85f978](https://github.com/honeybadger-io/honeybadger-python/commit/f85f9784e5023be027ba15b753488d86528a8d8e))
+
 ## [1.3.0](https://github.com/honeybadger-io/honeybadger-python/compare/v1.2.4...v1.3.0) (2026-07-20)
 
 
