@@ -24,12 +24,12 @@ def default_excluded_queries() -> List[Union[str, Pattern[Any]]]:
         re.compile(r"^VACUUM"),
         re.compile(r"^ANALYZE"),
         re.compile(r"^SET\s"),
-        re.compile(r"django_migrations"),
-        re.compile(r"django_admin_log"),
-        re.compile(r"auth_permission"),
-        re.compile(r"auth_group"),
-        re.compile(r"auth_group_permissions"),
-        re.compile(r"django_session"),
+        re.compile(r"\bdjango_migrations\b"),
+        re.compile(r"\bdjango_admin_log\b"),
+        re.compile(r"\bauth_permission\b"),
+        re.compile(r"\bauth_group\b"),
+        re.compile(r"\bauth_group_permissions\b"),
+        re.compile(r"\bdjango_session\b"),
     ]
 
 

@@ -136,6 +136,29 @@ def test_default_exclusions_match_django_internal_tables(mock_event, sql):
     mock_event.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        'SELECT "oauth_group"."id" FROM "oauth_group"',
+        'SELECT "myapp_auth_groups"."id" FROM "myapp_auth_groups"',
+        'SELECT "auth_permissions_audit"."id" FROM "auth_permissions_audit"',
+        'SELECT "django_session_archive"."id" FROM "django_session_archive"',
+        'SELECT "my_django_migrations"."id" FROM "my_django_migrations"',
+        'SELECT "django_admin_logs"."id" FROM "django_admin_logs"',
+    ],
+)
+@patch("honeybadger.honeybadger.event")
+def test_default_exclusions_keep_user_tables_with_similar_names(mock_event, sql):
+    DBHoneybadger.execute(sql, start=time.monotonic())
+    mock_event.assert_called_once()
+
+
+@patch("honeybadger.honeybadger.event")
+def test_default_exclusions_match_schema_qualified_tables(mock_event):
+    DBHoneybadger.execute("SELECT id FROM public.auth_group", start=time.monotonic())
+    mock_event.assert_not_called()
+
+
 class SlowNonMatchingPattern:
     def search(self, sql):
         time.sleep(0.05)
