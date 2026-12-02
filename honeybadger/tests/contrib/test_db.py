@@ -62,6 +62,47 @@ def test_execute_excludes_queries_for_strings(mock_event):
     mock_event.assert_not_called()
 
 
+@patch("honeybadger.honeybadger.event")
+def test_execute_decodes_bytes_queries(mock_event):
+    DBHoneybadger.execute(b"SELECT 1", start=time.monotonic())
+    args, kwargs = mock_event.call_args
+    assert args[1]["query"] == "SELECT 1"
+
+
+@patch("honeybadger.honeybadger.event")
+def test_execute_applies_exclusions_to_bytes_queries(mock_event):
+    DBHoneybadger.execute(b"PRAGMA table_info(t)", start=time.monotonic())
+    mock_event.assert_not_called()
+
+
+class ComposedQuery:
+    """Stands in for a driver query object such as psycopg2.sql.SQL."""
+
+
+@patch("honeybadger.honeybadger.event")
+def test_execute_skips_queries_that_are_not_text(mock_event):
+    DBHoneybadger.execute(ComposedQuery(), start=time.monotonic())
+    mock_event.assert_not_called()
+
+
+@patch("honeybadger.honeybadger.event", side_effect=RuntimeError("boom"))
+def test_execute_does_not_raise_when_instrumentation_fails(mock_event):
+    DBHoneybadger.execute("SELECT 1", start=time.monotonic())
+    mock_event.assert_called_once()
+
+
+def test_django_execute_keeps_the_database_error_for_non_text_queries():
+    class DatabaseError(Exception):
+        pass
+
+    def failing_exec(self, sql, params=None):
+        raise DatabaseError("relation does not exist")
+
+    wrapped = DBHoneybadger.django_execute(failing_exec)
+    with pytest.raises(DatabaseError):
+        wrapped(object(), ComposedQuery())
+
+
 def long_select(column_count):
     columns = ", ".join(f'"app_model"."column_{i}"' for i in range(column_count))
     return f'SELECT {columns} FROM "app_model" WHERE "app_model"."id" = %s LIMIT 21'
