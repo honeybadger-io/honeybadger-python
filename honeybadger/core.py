@@ -61,7 +61,8 @@ class Honeybadger(object):
         # "[REPEATED]".
         payload = notice.payload
         request = payload.get("request")
-        if isinstance(request, dict):
+        # isinstance reads __class__, which makes a lazy proxy evaluate.
+        if issubclass(type(request), dict):
             filtered = {}
             for key, value in list(request.items()):
                 try:

@@ -893,6 +893,22 @@ def test_notify_does_not_evaluate_lazy_objects_in_context():
     assert payload["request"]["context"] == {"lazy": repr(lazy), "items": [repr(lazy)]}
 
 
+def test_notify_does_not_evaluate_a_lazy_request_from_before_notify():
+    lazy = Unreadable()
+
+    def before_notify(notice):
+        notice.payload["request"] = lazy
+        return notice
+
+    payload = sent_payload(
+        configured_honeybadger(before_notify=before_notify),
+        error_class="Exception",
+        error_message="Test.",
+    )
+
+    assert payload["request"] == repr(lazy)
+
+
 def test_notify_sends_before_notify_edits_to_notice_context():
     def before_notify(notice):
         notice.payload  # build the payload first, as a callback may
