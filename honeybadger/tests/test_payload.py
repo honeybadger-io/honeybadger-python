@@ -291,12 +291,47 @@ def test_create_payload_without_local_variables():
 
 
 def test_create_payload_with_local_variables():
-    config = Configuration(report_local_variables=True)
-    with pytest.raises(Exception):
+    config = Configuration(report_local_variables=True, params_filters=["password"])
+
+    def fail():
         test_local_variable = {"test": "var"}
-        exception = Exception("Test")
-        payload = create_payload(exception, config=config)
-        assert payload["request"]["local_variables"] == test_local_variable
+        password = "secret"
+        raise Exception("Test")
+
+    try:
+        fail()
+    except Exception as e:
+        payload = create_payload(e, config=config)
+
+    local_variables = payload["request"]["local_variables"]
+    # On Python 3.13+ f_locals is a FrameLocalsProxy; the payload must hold a
+    # plain dict with params_filters applied.
+    assert type(local_variables) is dict
+    assert local_variables == {
+        "test_local_variable": {"test": "var"},
+        "password": "[FILTERED]",
+    }
+
+
+def test_create_payload_with_local_variables_does_not_mutate_locals():
+    config = Configuration(report_local_variables=True, params_filters=["password"])
+    seen = {}
+
+    def fail():
+        user = {"name": "ann", "password": "x"}
+        seen["user"] = user
+        raise Exception("Test")
+
+    try:
+        fail()
+    except Exception as e:
+        payload = create_payload(e, config=config)
+
+    assert payload["request"]["local_variables"]["user"] == {
+        "name": "ann",
+        "password": "[FILTERED]",
+    }
+    assert seen["user"] == {"name": "ann", "password": "x"}
 
 
 def test_create_payload_with_correlation_context():

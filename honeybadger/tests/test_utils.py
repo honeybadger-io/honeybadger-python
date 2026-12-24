@@ -23,6 +23,18 @@ def test_filter_dict_with_nested_dict():
     assert filter_dict(data, filter_keys) == expected
 
 
+def test_filter_dict_does_not_mutate_input():
+    data = {"password": "x", "nested": {"password": "y"}, "obj": object()}
+    original_nested = data["nested"]
+    filtered = filter_dict(data, ["password"])
+    assert filtered["password"] == "[FILTERED]"
+    assert filtered["nested"] == {"password": "[FILTERED]"}
+    assert filtered["obj"] is data["obj"]
+    assert data["password"] == "x"
+    assert data["nested"] is original_nested
+    assert original_nested == {"password": "y"}
+
+
 def test_ignores_dict_with_tuple_key():
     data = {("foo", "bar"): "baz", "key": "value"}
     expected = {"key": "value"}

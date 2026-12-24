@@ -51,8 +51,8 @@ _LOOP_EXCEPTION_EVENTS = (
 
 def _filtered_copy(value, params_filters):
     """Filter sensitive keys (e.g. password) out of a dict before including it
-    in a notice or event. Deep-copies first because filter_dict mutates nested
-    dicts in place; non-dict values pass through unchanged."""
+    in a notice or event. Deep-copies first because filter_dict does not copy
+    lists or other values; non-dict values pass through unchanged."""
     if isinstance(value, dict):
         return filter_dict(deepcopy(value), params_filters, remove_keys=True)
     return value

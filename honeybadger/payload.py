@@ -183,8 +183,10 @@ def create_payload(
     local_variables = None
     if config and config.report_local_variables:
         try:
+            # On Python 3.13+ f_locals is a FrameLocalsProxy (PEP 667), not a
+            # dict, so convert it before filtering.
             local_variables = filter_dict(
-                inspect.trace()[-1][0].f_locals, config.params_filters
+                dict(inspect.trace()[-1][0].f_locals), config.params_filters
             )
         except Exception as e:
             pass

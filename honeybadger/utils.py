@@ -47,28 +47,28 @@ def filter_env_vars(data):
 
 
 def filter_dict(data, filter_keys, remove_keys=False):
+    """Return a filtered copy of data. Nested dicts are copied too, so the
+    caller's dicts are never modified; other values are not copied."""
     if type(data) != dict:
         return data
 
-    keys = list(data.keys())
-    for key in keys:
+    filtered = {}
+    for key, value in data.items():
         # While tuples are considered valid dictionary keys,
         # they are not json serializable
         # so we remove them from the dictionary
         if type(key) == tuple:
-            data.pop(key)
             continue
 
-        if type(data[key]) == dict:
-            data[key] = filter_dict(data[key], filter_keys)
-
         if key in filter_keys:
-            if remove_keys:
-                data.pop(key)
-            else:
-                data[key] = "[FILTERED]"
+            if not remove_keys:
+                filtered[key] = "[FILTERED]"
+        elif type(value) == dict:
+            filtered[key] = filter_dict(value, filter_keys)
+        else:
+            filtered[key] = value
 
-    return data
+    return filtered
 
 
 PREFIX = "HONEYBADGER_"
