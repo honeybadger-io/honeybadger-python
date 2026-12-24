@@ -62,8 +62,9 @@ MAX_DEPTH = 100
 # appears only once never counts towards the limit.
 MAX_REPEATED_ITEMS = 10_000
 
-# The same limit for the total length of the text in repeated containers.
-MAX_REPEATED_TEXT = 10_000_000
+# The same limit for the total length of the text in repeated containers. The
+# Honeybadger API rejects notices larger than 256 KB, so copying more is no use.
+MAX_REPEATED_TEXT = 256 * 1024
 
 
 def _text_length(container):
