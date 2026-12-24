@@ -47,28 +47,43 @@ def filter_env_vars(data):
 
 
 def filter_dict(data, filter_keys, remove_keys=False):
-    """Return a filtered copy of data. Nested dicts are copied too, so the
-    caller's dicts are never modified; other values are not copied."""
+    """Copy and redact nested dicts, lists and tuples without changing app data.
+
+    remove_keys only removes top-level keys. Nested matches are always masked.
+    """
     if type(data) != dict:
         return data
 
-    filtered = {}
-    for key, value in data.items():
-        # While tuples are considered valid dictionary keys,
-        # they are not json serializable
-        # so we remove them from the dictionary
-        if type(key) == tuple:
-            continue
+    active = set()
 
-        if key in filter_keys:
-            if not remove_keys:
-                filtered[key] = "[FILTERED]"
-        elif type(value) == dict:
-            filtered[key] = filter_dict(value, filter_keys)
-        else:
-            filtered[key] = value
+    def redact(value, remove=False):
+        if not isinstance(value, (dict, list, tuple)):
+            return value
 
-    return filtered
+        # Track only the current path so shared values are redacted on every path.
+        if id(value) in active:
+            return "[CIRCULAR]"
+        active.add(id(value))
+        try:
+            if isinstance(value, list):
+                return [redact(item) for item in value]
+            if isinstance(value, tuple):
+                return tuple(redact(item) for item in value)
+
+            filtered = {}
+            for key, item in value.items():
+                if isinstance(key, tuple):
+                    continue  # JSON does not support tuple keys.
+                if key in filter_keys:
+                    if not remove:
+                        filtered[key] = "[FILTERED]"
+                else:
+                    filtered[key] = redact(item)
+            return filtered
+        finally:
+            active.remove(id(value))
+
+    return redact(data, remove_keys)
 
 
 PREFIX = "HONEYBADGER_"

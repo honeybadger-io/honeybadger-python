@@ -1,6 +1,7 @@
 from six.moves import range
 from six.moves import zip
 from contextlib import contextmanager
+import json
 import os
 import sys
 
@@ -11,6 +12,7 @@ from honeybadger.payload import (
     MAX_CAUSE_DEPTH,
 )
 from honeybadger.config import Configuration
+from honeybadger.utils import StringReprJSONEncoder
 
 from mock import patch
 import pytest
@@ -290,18 +292,23 @@ def test_create_payload_without_local_variables():
     assert payload["request"].get("local_variables") == None
 
 
+def _payload_from_failure(config, fail, *args):
+    try:
+        fail(*args)
+    except ValueError as exc:
+        return create_payload(exc, config=config)
+    pytest.fail("Expected the test function to raise ValueError")
+
+
 def test_create_payload_with_local_variables():
     config = Configuration(report_local_variables=True, params_filters=["password"])
 
     def fail():
         test_local_variable = {"test": "var"}
         password = "secret"
-        raise Exception("Test")
+        raise ValueError("Test")
 
-    try:
-        fail()
-    except Exception as e:
-        payload = create_payload(e, config=config)
+    payload = _payload_from_failure(config, fail)
 
     local_variables = payload["request"]["local_variables"]
     # On Python 3.13+ f_locals is a FrameLocalsProxy; the payload must hold a
@@ -320,18 +327,35 @@ def test_create_payload_with_local_variables_does_not_mutate_locals():
     def fail():
         user = {"name": "ann", "password": "x"}
         seen["user"] = user
-        raise Exception("Test")
+        raise ValueError("Test")
 
-    try:
-        fail()
-    except Exception as e:
-        payload = create_payload(e, config=config)
+    payload = _payload_from_failure(config, fail)
 
     assert payload["request"]["local_variables"]["user"] == {
         "name": "ann",
         "password": "[FILTERED]",
     }
     assert seen["user"] == {"name": "ann", "password": "x"}
+
+
+def test_shared_locals_are_redacted_in_serialized_notice():
+    config = Configuration(report_local_variables=True, params_filters=["password"])
+    user = {"password": "secret-value"}
+
+    def fail(user):
+        users = [user, (user,)]
+        raise ValueError("Test")
+
+    payload = _payload_from_failure(config, fail, user)
+
+    notice = json.dumps(payload, cls=StringReprJSONEncoder)
+    assert "secret-value" not in notice
+    redacted = {"password": "[FILTERED]"}
+    assert json.loads(notice)["request"]["local_variables"] == {
+        "user": redacted,
+        "users": [redacted, [redacted]],
+    }
+    assert user == {"password": "secret-value"}
 
 
 def test_create_payload_with_correlation_context():

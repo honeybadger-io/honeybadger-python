@@ -35,6 +35,17 @@ def test_filter_dict_does_not_mutate_input():
     assert original_nested == {"password": "y"}
 
 
+def test_filter_dict_handles_cycles_and_repeated_references():
+    items = [{"password": "secret"}]
+    items.append((items,))
+    data = {"first": items, "second": items}
+    filtered = filter_dict(data, ["password"])
+    expected = [{"password": "[FILTERED]"}, ("[CIRCULAR]",)]
+    assert filtered == {"first": expected, "second": expected}
+    assert items[0]["password"] == "secret"
+    assert items[1][0] is items
+
+
 def test_ignores_dict_with_tuple_key():
     data = {("foo", "bar"): "baz", "key": "value"}
     expected = {"key": "value"}

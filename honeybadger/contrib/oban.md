@@ -68,7 +68,7 @@ Mirrors `CeleryConfig.exclude_tasks`. Errors are independent of Insights configu
 
 ### `include_args` deep-copies before `filter_dict`
 
-`honeybadger.utils.filter_dict` returns a new dict and copies nested dicts, but not lists or other values. The deep copy keeps the reported args fully separate from the live Oban job that other downstream code (e.g. retry serialization) may still inspect. The same deep-copy guard is applied in `ObanPlugin.generate_payload` before assembling notice params.
+`honeybadger.utils.filter_dict` copies nested dictionaries, lists and tuples while leaving other values untouched. The deep copy keeps the reported args fully separate from the live Oban job that other downstream code (e.g. retry serialization) may still inspect. The same deep-copy guard is applied in `ObanPlugin.generate_payload` before assembling notice params.
 
 ## Configuration
 
