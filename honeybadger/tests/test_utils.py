@@ -1,7 +1,9 @@
+import json
 import time
 from unittest.mock import patch
 
 from honeybadger.utils import (
+    MAX_REPEATED_ITEMS,
     filter_dict,
     filter_env_vars,
     get_duration,
@@ -131,3 +133,51 @@ def test_sanitize_request_id():
     assert sanitize_request_id(None) is None
     assert sanitize_request_id("") is None
     assert sanitize_request_id("   ") is None
+
+
+def test_filter_dict_is_bounded_for_densely_linked_data():
+    nodes = [{"id": i, "password": "secret"} for i in range(40)]
+    for node in nodes:
+        node["peers"] = [peer for peer in nodes if peer is not node]
+
+    start = time.monotonic()
+    serialized = json.dumps(filter_dict({"nodes": nodes}, ["password"]))
+    assert time.monotonic() - start < 5
+
+    assert "secret" not in serialized
+    assert "[TRUNCATED]" in serialized
+
+
+def test_filter_dict_does_not_truncate_large_data_without_repeats():
+    data = {"rows": [{"id": i} for i in range(MAX_REPEATED_ITEMS + 1)]}
+    assert filter_dict(data, ["password"]) == data
+
+
+def test_filter_dict_limits_depth():
+    chain = None
+    for i in range(5000):
+        chain = (i, {"password": "secret", "next": chain})
+
+    filtered = filter_dict({"chain": chain, "other": 1}, ["password"])
+
+    assert filtered["other"] == 1
+    assert filtered["chain"][0] == 4999
+    serialized = json.dumps(filtered)
+    assert "secret" not in serialized
+    assert "[DEPTH]" in serialized
+
+
+def test_filter_dict_tolerates_dict_growing_while_it_is_copied():
+    data = {"cache": {"a": 1}}
+
+    class GrowingKey(str):
+        # Stands in for another thread that writes to the dict mid-copy.
+        __hash__ = str.__hash__
+
+        def __eq__(self, other):
+            data["cache"]["added"] = 2
+            return str.__eq__(self, other)
+
+    data["cache"] = {GrowingKey("k"): 1, "b": 2}
+    filtered = filter_dict(data, ["password"])
+    assert filtered["cache"]["b"] == 2

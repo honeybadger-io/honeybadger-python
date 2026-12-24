@@ -46,6 +46,16 @@ def filter_env_vars(data):
     return filtered_data
 
 
+# Containers nested deeper than this are replaced with "[DEPTH]".
+MAX_DEPTH = 100
+
+# Data that appears more than once is copied each time, which can grow
+# exponentially when containers reference each other. After copying this many
+# repeated items, further repeats are replaced with "[TRUNCATED]". Data that
+# appears only once never counts towards the limit.
+MAX_REPEATED_ITEMS = 100_000
+
+
 def filter_dict(data, filter_keys, remove_keys=False):
     """Copy and redact nested dicts, lists and tuples without changing app data.
 
@@ -55,14 +65,26 @@ def filter_dict(data, filter_keys, remove_keys=False):
         return data
 
     active = set()
+    seen = {}  # Holds the containers so their ids can't be reused.
+    repeated_items = 0
 
     def redact(value, remove=False):
+        nonlocal repeated_items
+
         if not isinstance(value, (dict, list, tuple)):
             return value
 
         # Track only the current path so shared values are redacted on every path.
         if id(value) in active:
             return "[CIRCULAR]"
+        if len(active) >= MAX_DEPTH:
+            return "[DEPTH]"
+        if id(value) in seen:
+            if repeated_items + len(value) > MAX_REPEATED_ITEMS:
+                return "[TRUNCATED]"
+            repeated_items += len(value)
+
+        seen[id(value)] = value
         active.add(id(value))
         try:
             if isinstance(value, list):
@@ -71,7 +93,8 @@ def filter_dict(data, filter_keys, remove_keys=False):
                 return tuple(redact(item) for item in value)
 
             filtered = {}
-            for key, item in value.items():
+            # Another thread may change the dict, so iterate over a snapshot.
+            for key, item in list(value.items()):
                 if isinstance(key, tuple):
                     continue  # JSON does not support tuple keys.
                 if key in filter_keys:

@@ -1,8 +1,12 @@
 import pytest
 import threading
+from unittest.mock import patch
 
 from honeybadger.config import Configuration
+from honeybadger.contrib.asgi import ASGIHoneybadger
+from honeybadger.contrib.aws_lambda import AWSLambdaPlugin
 from honeybadger.notice import Notice
+from honeybadger.plugins import PluginManager
 
 
 def test_notice_initialization_with_exception():
@@ -111,3 +115,42 @@ def test_notice_with_request_id():
     )
     payload = notice.payload
     assert payload["correlation_context"]["request_id"] == "12345"
+
+
+@pytest.mark.parametrize("plugin_class", [ASGIHoneybadger, AWSLambdaPlugin])
+@pytest.mark.parametrize("context", [{}, {"asgi": True, "email": "ann@example.com"}])
+def test_context_and_tag_edits_after_payload_is_built(plugin_class, context):
+    # Skip __init__, which registers the plugin globally.
+    plugin = plugin_class.__new__(plugin_class)
+    plugin.name = "test"
+    plugin.supports = lambda config, context: True
+    manager = PluginManager()
+    manager.register(plugin)
+    user = {"name": "ann", "password": "secret"}
+
+    with patch("honeybadger.payload.default_plugin_manager", manager):
+        notice = Notice(
+            error_class="TestError",
+            context={**context, "user": user} if context else {},
+            tags=["one"],
+            config=Configuration(),
+        )
+        held_context = notice.context
+        payload = notice.payload
+
+    held_context.pop("email", None)
+    notice.context["release"] = "x"
+    notice.tags.append("two")
+
+    sent = payload["request"]["context"]
+    assert "email" not in sent
+    assert sent["release"] == "x"
+    assert payload["error"]["tags"] == ["one", "two"]
+    if context:
+        notice.context["user"]["plan"] = "pro"
+        assert sent["user"] == {
+            "name": "ann",
+            "password": "[FILTERED]",
+            "plan": "pro",
+        }
+    assert user == {"name": "ann", "password": "secret"}

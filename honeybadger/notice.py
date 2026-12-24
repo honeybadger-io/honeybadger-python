@@ -28,7 +28,7 @@ class Notice(object):
 
     @cached_property
     def payload(self):
-        return create_payload(
+        payload = create_payload(
             self.exception,
             self.exc_traceback,
             fingerprint=self.fingerprint,
@@ -37,6 +37,31 @@ class Notice(object):
             config=self.config,
             correlation_context=self._correlation_context(),
         )
+        self._share_with_payload(payload)
+        return payload
+
+    def _share_with_payload(self, payload):
+        """
+        Plugins may put filtered copies of the context and tags in the payload.
+        Move the filtered values into our own objects and put those in the
+        payload, so later changes to notice.context and notice.tags are sent.
+        """
+        request = payload.get("request", {})
+        context = request.get("context")
+        if (
+            isinstance(context, dict)
+            and isinstance(self.context, dict)
+            and context is not self.context
+        ):
+            self.context.clear()
+            self.context.update(context)
+            request["context"] = self.context
+
+        error = payload.get("error", {})
+        tags = error.get("tags")
+        if isinstance(tags, list) and tags is not self.tags:
+            self.tags[:] = tags
+            error["tags"] = self.tags
 
     # Convenience properties for accessing/modifying payload data in before_notify
     # callbacks. Accessing any of these triggers payload generation (cached on first
