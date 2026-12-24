@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 from .version import __version__
 from .plugins import default_plugin_manager
-from .utils import filter_dict
+from .utils import filtered_copy
 
 logger = logging.getLogger("honeybadger.payload")
 
@@ -170,6 +170,22 @@ def stats_payload():
         return payload
 
 
+def local_variables_payload(f_locals, filter_keys):
+    variables = {}
+    # On Python 3.13+ f_locals is a FrameLocalsProxy (PEP 667), not a dict.
+    for name, value in dict(f_locals).items():
+        if name in filter_keys:
+            variables[name] = "[FILTERED]"
+            continue
+        try:
+            variables[name] = filtered_copy(value, filter_keys)
+        except Exception:
+            # For example, containers nested too deeply to copy. The repr
+            # could show values that should be filtered, so don't send it.
+            variables[name] = "[UNSERIALIZABLE]"
+    return variables
+
+
 def create_payload(
     exception,
     exc_traceback=None,
@@ -183,7 +199,7 @@ def create_payload(
     local_variables = None
     if config and config.report_local_variables:
         try:
-            local_variables = filter_dict(
+            local_variables = local_variables_payload(
                 inspect.trace()[-1][0].f_locals, config.params_filters
             )
         except Exception as e:

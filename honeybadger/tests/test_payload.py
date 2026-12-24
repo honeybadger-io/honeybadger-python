@@ -290,13 +290,70 @@ def test_create_payload_without_local_variables():
     assert payload["request"].get("local_variables") == None
 
 
-def test_create_payload_with_local_variables():
+def payload_with_locals(function):
     config = Configuration(report_local_variables=True)
-    with pytest.raises(Exception):
+    try:
+        function()
+    except Exception as exception:
+        return create_payload(exception, config=config)
+
+
+def test_create_payload_with_local_variables():
+    def function():
         test_local_variable = {"test": "var"}
-        exception = Exception("Test")
-        payload = create_payload(exception, config=config)
-        assert payload["request"]["local_variables"] == test_local_variable
+        raise Exception("Test")
+
+    payload = payload_with_locals(function)
+
+    assert payload["request"]["local_variables"] == {
+        "test_local_variable": {"test": "var"}
+    }
+
+
+def test_create_payload_filters_local_variables():
+    def function():
+        password = "secret"
+        user = {"name": "ann", "password": "secret"}
+        users = [{"password": "secret"}, ({"password": "secret"},)]
+        raise Exception("Test")
+
+    payload = payload_with_locals(function)
+
+    assert payload["request"]["local_variables"] == {
+        "password": "[FILTERED]",
+        "user": {"name": "ann", "password": "[FILTERED]"},
+        "users": [{"password": "[FILTERED]"}, ({"password": "[FILTERED]"},)],
+    }
+
+
+def test_create_payload_does_not_change_local_variables():
+    user = {"name": "ann", "login": {"password": "secret"}}
+
+    def function():
+        local_user = user
+        raise Exception("Test")
+
+    payload_with_locals(function)
+
+    assert user == {"name": "ann", "login": {"password": "secret"}}
+
+
+def test_create_payload_with_local_variable_that_cannot_be_copied():
+    def function():
+        deep = current = {"password": "secret"}
+        for _ in range(sys.getrecursionlimit()):
+            current["nested"] = current = {}
+        other = 1
+        raise Exception("Test")
+
+    payload = payload_with_locals(function)
+
+    assert payload["request"]["local_variables"] == {
+        "deep": "[UNSERIALIZABLE]",
+        "current": {},
+        "other": 1,
+        "_": sys.getrecursionlimit() - 1,
+    }
 
 
 def test_create_payload_with_correlation_context():

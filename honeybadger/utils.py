@@ -1,6 +1,8 @@
 import json
 import time
 import re
+from collections import ChainMap, UserDict
+from types import MappingProxyType
 
 
 class StringReprJSONEncoder(json.JSONEncoder):
@@ -69,6 +71,60 @@ def filter_dict(data, filter_keys, remove_keys=False):
                 data[key] = "[FILTERED]"
 
     return data
+
+
+# Mappings that filtered_copy copies to plain dicts. Other mappings are left
+# for the JSON encoder to send as their repr: reading them can run app code,
+# and some hide secrets in their repr (HTTPX headers, for example).
+COPIED_MAPPING_TYPES = (dict, ChainMap, UserDict, MappingProxyType)
+COPIED_TYPES = (*COPIED_MAPPING_TYPES, list, tuple)
+
+JSON_KEY_TYPES = (str, int, float, bool, type(None))
+
+
+def filtered_copy(data, filter_keys):
+    """Return a copy of the dicts, lists and tuples in data, with the values
+    of filter_keys replaced at every depth. Other values aren't copied.
+
+    Unlike filter_dict, this doesn't write to data, so it is safe for data the
+    app still uses.
+
+    A container that isn't empty is copied only once. If it appears again,
+    including inside itself, it becomes "[REPEATED]". This keeps the copy from
+    growing larger than data.
+    """
+    seen = set()  # ids of the containers that were copied
+
+    def copy(value):
+        if not isinstance(value, COPIED_TYPES):
+            return value
+        if id(value) in seen:
+            return "[REPEATED]"
+
+        # Another thread may change the container, so iterate over a snapshot.
+        if isinstance(value, (list, tuple)):
+            items = list(value)
+        else:
+            items = [
+                (key, item)
+                for key, item in list(value.items())
+                if isinstance(key, JSON_KEY_TYPES)
+            ]
+
+        # Python shares one empty tuple, so empty containers aren't tracked.
+        if items:
+            seen.add(id(value))
+
+        if isinstance(value, list):
+            return [copy(item) for item in items]
+        if isinstance(value, tuple):
+            return tuple(copy(item) for item in items)
+        return {
+            key: "[FILTERED]" if key in filter_keys else copy(item)
+            for key, item in items
+        }
+
+    return copy(data)
 
 
 PREFIX = "HONEYBADGER_"
