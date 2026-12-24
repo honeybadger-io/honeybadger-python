@@ -17,6 +17,7 @@ from .events_worker import EventsWorker
 from .config import Configuration
 from .notice import Notice
 from .context_store import ContextStore
+from .utils import filter_dict
 
 logger = logging.getLogger("honeybadger")
 logger.addHandler(logging.NullHandler())
@@ -52,6 +53,15 @@ class Honeybadger(object):
         if notice.excluded_exception():
             logger.debug("Notice was excluded by exception filter")
             return None
+
+        if self.config.is_aws_lambda_environment:
+            # Filter a copy after the callback, so its changes are sent and the
+            # app's own data isn't changed.
+            request = notice.payload.get("request")
+            if isinstance(request, dict):
+                request["context"] = filter_dict(
+                    request.get("context"), self.config.params_filters
+                )
 
         return self._connection().send_notice(self.config, notice)
 

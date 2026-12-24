@@ -1,3 +1,4 @@
+import itertools
 import json
 import time
 import re
@@ -55,6 +56,15 @@ MAX_DEPTH = 100
 # appears only once never counts towards the limit.
 MAX_REPEATED_ITEMS = 10_000
 
+# The same limit for the total length of the text in repeated containers.
+MAX_REPEATED_TEXT = 10_000_000
+
+
+def _text_length(container):
+    if isinstance(container, dict):
+        container = itertools.chain.from_iterable(list(container.items()))
+    return sum(len(item) for item in container if isinstance(item, (str, bytes)))
+
 
 def filter_dict(data, filter_keys, remove_keys=False):
     """Copy and redact nested dicts, lists and tuples without changing app data.
@@ -67,9 +77,10 @@ def filter_dict(data, filter_keys, remove_keys=False):
     active = set()
     seen = {}  # Holds the containers so their ids can't be reused.
     repeated_items = 0
+    repeated_text = 0
 
     def redact(value, remove=False):
-        nonlocal repeated_items
+        nonlocal repeated_items, repeated_text
 
         if not isinstance(value, (dict, list, tuple)):
             return value
@@ -83,6 +94,10 @@ def filter_dict(data, filter_keys, remove_keys=False):
             if repeated_items + len(value) > MAX_REPEATED_ITEMS:
                 return "[TRUNCATED]"
             repeated_items += len(value)
+            text = _text_length(value)
+            if repeated_text + text > MAX_REPEATED_TEXT:
+                return "[TRUNCATED]"
+            repeated_text += text
 
         seen[id(value)] = value
         active.add(id(value))

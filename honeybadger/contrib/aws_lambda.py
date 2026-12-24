@@ -128,7 +128,9 @@ class AWSLambdaPlugin(Plugin):
         Generate payload by checking the lambda's
         request event
         """
-        request_payload = {"params": {"event": current_event()}, "context": context}
+        # Honeybadger._send_notice filters the context after before_notify runs, so
+        # that changes made by the callback are kept.
+        request_payload = {"params": {"event": current_event()}}
         default_payload["request"].update(
             filter_dict(request_payload, config.params_filters)
         )

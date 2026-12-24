@@ -172,6 +172,16 @@ def test_filter_dict_does_not_truncate_large_data_without_repeats():
     assert filter_dict(data, ["password"]) == data
 
 
+def test_filter_dict_limits_repeated_text():
+    text = "A" * 1000
+    for leaf in ([text], {"": text}, {text: 1}):
+        data = {"leaves": [leaf] * 100}
+        with patch("honeybadger.utils.MAX_REPEATED_TEXT", 10_000):
+            leaves = filter_dict(data, ["password"])["leaves"]
+        # The first one is not a repeat.
+        assert leaves == [leaf] * 11 + ["[TRUNCATED]"] * 89
+
+
 def test_filter_dict_keeps_ordinary_shared_data():
     rows = [{"id": i, "a": 1, "b": 2, "c": 3, "d": 4} for i in range(600)]
     data = {"rows": rows, "by_id": {row["id"]: row for row in rows}}
