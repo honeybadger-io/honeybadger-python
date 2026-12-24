@@ -201,5 +201,6 @@ def test_log_handler_does_not_report_send_failures():
             logging.getLogger("honeybadger.app_under_test").error("boom")
     finally:
         hb_logger.removeHandler(handler)
+        handler.honeybadger.shutdown()
 
     assert len(calls) == 1
