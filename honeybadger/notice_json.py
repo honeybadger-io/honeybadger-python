@@ -27,7 +27,9 @@ def encode_notice(payload):
     is possible. Doesn't change payload and doesn't raise.
 
     repr of an app object can run app code, so the objects in payload are
-    encoded only once. All later work is on the JSON.
+    encoded only once when the payload encodes without an error. All later
+    work is on the JSON. If a value can't be encoded, the parts of payload are
+    encoded again on their own, which can call repr on an object a few times.
     """
     try:
         text = _dumps(payload)
