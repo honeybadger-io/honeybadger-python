@@ -12,6 +12,16 @@ from .types import EventsSendResult, EventsSendStatus
 logger = logging.getLogger(__name__)
 
 
+def _describe_error(error):
+    """
+    Name the type of a send error. Its message is left out, because it can quote
+    the API key.
+    """
+    if isinstance(error, URLError) and isinstance(error.reason, BaseException):
+        error = error.reason
+    return type(error).__name__
+
+
 def _make_http_request(path, config, payload):
     if not config.api_key:
         logger.error(
@@ -28,9 +38,18 @@ def _make_http_request(path, config, payload):
     request_object.add_header("Accept", "application/json")
 
     def send_request():
-        response = request.urlopen(request_object)
+        # Never raise: notify() is called from the app's error handlers.
+        try:
+            response = request.urlopen(request_object)
+            status = response.getcode()
+        except HTTPError as e:
+            status = e.code
+        except Exception as e:
+            logger.error(
+                "Failed to send notice to Honeybadger API: %s", _describe_error(e)
+            )
+            return
 
-        status = response.getcode()
         if status != 201:
             logger.error(
                 "Received error response [{}] from Honeybadger API.".format(status)

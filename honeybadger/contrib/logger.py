@@ -38,6 +38,9 @@ class HoneybadgerHandler(logging.Handler):
         }
 
     def emit(self, record):
+        # A notice about a failed send would fail too, and log again, without end.
+        if record.name == "honeybadger.connection":
+            return
 
         try:
             self.honeybadger.notify(
