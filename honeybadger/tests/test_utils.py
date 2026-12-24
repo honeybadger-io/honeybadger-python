@@ -1,9 +1,14 @@
 import time
 from unittest.mock import patch
 
+from collections import ChainMap, UserDict
+from collections.abc import Mapping
+from types import MappingProxyType
+
 from honeybadger.utils import (
     filter_dict,
     filter_env_vars,
+    filtered_copy,
     get_duration,
     sanitize_request_id,
 )
@@ -28,6 +33,116 @@ def test_ignores_dict_with_tuple_key():
     expected = {"key": "value"}
     filter_keys = ["foo"]
     assert filter_dict(data, filter_keys) == expected
+
+
+def test_filtered_copy_filters_at_every_depth():
+    data = {"a": [{"password": "x"}, ({"password": "y"},)], "b": {"password": "z"}}
+    expected = {
+        "a": [{"password": "[FILTERED]"}, ({"password": "[FILTERED]"},)],
+        "b": {"password": "[FILTERED]"},
+    }
+    assert filtered_copy(data, ["password"]) == expected
+
+
+def test_filtered_copy_does_not_change_data():
+    data = {"nested": {"password": "x"}, "list": [{"password": "y"}]}
+    filtered_copy(data, ["password"])
+    assert data == {"nested": {"password": "x"}, "list": [{"password": "y"}]}
+
+
+def test_filtered_copy_filters_mapping_wrappers():
+    expected = {"password": "[FILTERED]", "a": 1}
+    for mapping in (
+        ChainMap({"password": "x"}, {"a": 1}),
+        UserDict({"password": "x", "a": 1}),
+        MappingProxyType({"password": "x", "a": 1}),
+    ):
+        assert filtered_copy({"m": mapping}, ["password"]) == {"m": expected}
+
+
+class UnreadableMapping(Mapping):
+    def __getitem__(self, key):
+        raise AssertionError("must not be read")
+
+    def __iter__(self):
+        raise AssertionError("must not be read")
+
+    def __len__(self):
+        raise AssertionError("must not be read")
+
+
+def test_filtered_copy_does_not_read_other_mappings():
+    mapping = UnreadableMapping()
+    assert filtered_copy({"m": mapping}, [])["m"] is mapping
+
+
+def test_filtered_copy_does_not_read_filtered_values():
+    data = {"password": UserDict({"a": UnreadableMapping()})}
+    data["password"].items = None
+    assert filtered_copy(data, ["password"]) == {"password": "[FILTERED]"}
+
+
+def test_filtered_copy_drops_keys_json_does_not_support():
+    data = {("a", "b"): 1, frozenset(): 2, "ok": 3, 4: 5, None: 6}
+    assert filtered_copy(data, []) == {"ok": 3, 4: 5, None: 6}
+
+
+def test_filtered_copy_marks_containers_that_contain_themselves():
+    data = {"password": "x", "list": []}
+    data["self"] = data
+    data["list"].append(data["list"])
+    assert filtered_copy(data, ["password"]) == {
+        "password": "[FILTERED]",
+        "list": ["[REPEATED]"],
+        "self": "[REPEATED]",
+    }
+
+
+def test_filtered_copy_copies_a_container_only_once():
+    shared = {"password": "x", "a": 1}
+    row = [0, 0]
+    data = {"a": shared, "b": [shared], "matrix": [row, row, row]}
+    assert filtered_copy(data, ["password"]) == {
+        "a": {"password": "[FILTERED]", "a": 1},
+        "b": ["[REPEATED]"],
+        "matrix": [[0, 0], "[REPEATED]", "[REPEATED]"],
+    }
+
+
+def test_filtered_copy_does_not_mark_empty_containers():
+    data = {"a": ((), ()), "b": (), "c": [{}, []]}
+    assert filtered_copy(data, []) == data
+
+
+class Unreadable:
+    @property  # type: ignore[misc]
+    def __class__(self):
+        raise AssertionError("must not be read")
+
+
+def test_filtered_copy_does_not_inspect_filtered_values():
+    data = {"password": Unreadable(), "a": 1}
+    assert filtered_copy(data, ["password"]) == {"password": "[FILTERED]", "a": 1}
+
+
+def test_filtered_copy_does_not_grow_when_containers_share_each_other():
+    nodes = [[] for _ in range(30)]
+    for node in nodes:
+        node.extend(peer for peer in nodes if peer is not node)
+
+    def count(value):
+        return 1 + sum(count(item) for item in value if isinstance(item, list))
+
+    assert count(filtered_copy(nodes, [])) == 31
+
+    tree = ("leaf",)
+    for _ in range(100):
+        tree = (tree, tree)
+    copy = filtered_copy(tree, [])
+    for _ in range(100):
+        assert copy[1] == "[REPEATED]"
+        copy = copy[0]
+    assert copy == ("leaf",)
 
 
 def test_filter_env_vars_with_http_prefix():
