@@ -63,7 +63,9 @@ MAX_REPEATED_TEXT = 10_000_000
 def _text_length(container):
     if isinstance(container, dict):
         container = itertools.chain.from_iterable(list(container.items()))
-    return sum(len(item) for item in container if isinstance(item, (str, bytes)))
+    return sum(
+        len(item) for item in container if isinstance(item, (str, bytes, bytearray))
+    )
 
 
 def filter_dict(data, filter_keys, remove_keys=False):

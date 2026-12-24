@@ -18,8 +18,9 @@ def sent_context():
     manager = PluginManager()
     manager.register(plugin)
 
-    def notify(context, before_notify=lambda notice: notice):
+    def notify(context, before_notify=lambda notice: notice, **config):
         honeybadger = Honeybadger()
+        honeybadger.config.set_config_from_dict(config)
         honeybadger.config.before_notify = before_notify
         with patch("honeybadger.payload.default_plugin_manager", manager), patch.object(
             Configuration, "is_aws_lambda_environment", True
@@ -74,3 +75,7 @@ def test_app_data_added_by_before_notify_is_filtered_but_not_changed(sent_contex
         "users": [{"password": "[FILTERED]"}],
     }
     assert users == [{"password": "x"}]
+
+
+def test_params_filters_can_filter_the_whole_context(sent_context):
+    assert sent_context({"a": 1}, params_filters=["context"]) == "[FILTERED]"

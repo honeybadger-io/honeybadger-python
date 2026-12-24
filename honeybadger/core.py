@@ -59,9 +59,11 @@ class Honeybadger(object):
             # app's own data isn't changed.
             request = notice.payload.get("request")
             if isinstance(request, dict):
-                request["context"] = filter_dict(
-                    request.get("context"), self.config.params_filters
+                # Keep the "context" key, because params_filters may match it.
+                filtered = filter_dict(
+                    {"context": request.get("context")}, self.config.params_filters
                 )
+                request.update(filtered)
 
         return self._connection().send_notice(self.config, notice)
 

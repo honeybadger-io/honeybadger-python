@@ -174,7 +174,8 @@ def test_filter_dict_does_not_truncate_large_data_without_repeats():
 
 def test_filter_dict_limits_repeated_text():
     text = "A" * 1000
-    for leaf in ([text], {"": text}, {text: 1}):
+    binary = text.encode()
+    for leaf in ([text], {"": text}, {text: 1}, [binary], [bytearray(binary)]):
         data = {"leaves": [leaf] * 100}
         with patch("honeybadger.utils.MAX_REPEATED_TEXT", 10_000):
             leaves = filter_dict(data, ["password"])["leaves"]
