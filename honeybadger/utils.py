@@ -2,6 +2,8 @@ import itertools
 import json
 import time
 import re
+from collections import ChainMap, UserDict
+from types import MappingProxyType
 
 
 class StringReprJSONEncoder(json.JSONEncoder):
@@ -47,6 +49,10 @@ def filter_env_vars(data):
     return filtered_data
 
 
+# Mappings that filter_dict copies to plain dicts. Other mapping types aren't
+# included, because reading them may be slow or have side effects.
+MAPPING_TYPES = (dict, ChainMap, UserDict, MappingProxyType)
+
 # Containers nested deeper than this are replaced with "[DEPTH]".
 MAX_DEPTH = 100
 
@@ -61,7 +67,7 @@ MAX_REPEATED_TEXT = 10_000_000
 
 
 def _text_length(container):
-    if isinstance(container, dict):
+    if isinstance(container, MAPPING_TYPES):
         container = itertools.chain.from_iterable(list(container.items()))
     return sum(
         len(item) for item in container if isinstance(item, (str, bytes, bytearray))
@@ -84,7 +90,7 @@ def filter_dict(data, filter_keys, remove_keys=False):
     def redact(value, remove=False):
         nonlocal repeated_items, repeated_text
 
-        if not isinstance(value, (dict, list, tuple)):
+        if not isinstance(value, (*MAPPING_TYPES, list, tuple)):
             return value
 
         # Track only the current path so shared values are redacted on every path.

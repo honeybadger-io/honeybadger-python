@@ -17,7 +17,7 @@ from .events_worker import EventsWorker
 from .config import Configuration
 from .notice import Notice
 from .context_store import ContextStore
-from .utils import filter_dict
+from .utils import MAPPING_TYPES, filter_dict
 
 logger = logging.getLogger("honeybadger")
 logger.addHandler(logging.NullHandler())
@@ -40,6 +40,9 @@ class Honeybadger(object):
         atexit.register(self.shutdown)
 
     def _send_notice(self, notice):
+        # Check before the callback, which could change the environment.
+        is_lambda = self.config.is_aws_lambda_environment
+
         if callable(self.config.before_notify):
             try:
                 notice = self.config.before_notify(notice)
@@ -54,15 +57,16 @@ class Honeybadger(object):
             logger.debug("Notice was excluded by exception filter")
             return None
 
-        if self.config.is_aws_lambda_environment:
+        if is_lambda:
             # Filter copies after the callback, so its changes are sent and the
             # app's own data isn't changed.
             request = notice.payload.get("request")
-            if isinstance(request, dict):
+            if isinstance(request, MAPPING_TYPES):
                 unfiltered = {
                     key: request[key] for key in ("params", "context") if key in request
                 }
-                request.update(filter_dict(unfiltered, self.config.params_filters))
+                filtered = filter_dict(unfiltered, self.config.params_filters)
+                notice.payload["request"] = {**request, **filtered}
 
         return self._connection().send_notice(self.config, notice)
 

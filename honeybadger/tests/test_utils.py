@@ -2,6 +2,8 @@ import gc
 import json
 import time
 import weakref
+from collections import ChainMap, UserDict
+from types import MappingProxyType
 from unittest.mock import patch
 
 from honeybadger.utils import (
@@ -181,6 +183,15 @@ def test_filter_dict_limits_repeated_text():
             leaves = filter_dict(data, ["password"])["leaves"]
         # The first one is not a repeat.
         assert leaves == [leaf] * 11 + ["[TRUNCATED]"] * 89
+
+
+def test_filter_dict_copies_mapping_wrappers():
+    inner = {"password": "x", "a": 1}
+    for wrapper in (ChainMap({}, inner), UserDict(inner), MappingProxyType(inner)):
+        filtered = filter_dict({"nested": [wrapper]}, ["password"])
+        assert filtered == {"nested": [{"password": "[FILTERED]", "a": 1}]}
+        assert type(filtered["nested"][0]) is dict
+    assert inner == {"password": "x", "a": 1}
 
 
 def test_filter_dict_keeps_ordinary_shared_data():

@@ -1,12 +1,17 @@
 import copy
+import json
+from collections import ChainMap, UserDict
+from types import MappingProxyType
 from unittest.mock import patch
 
 import pytest
+from werkzeug.datastructures import MultiDict
 
 from honeybadger.config import Configuration
 from honeybadger.contrib.aws_lambda import AWSLambdaPlugin
 from honeybadger.core import Honeybadger
 from honeybadger.plugins import PluginManager
+from honeybadger.utils import StringReprJSONEncoder
 
 
 @pytest.fixture
@@ -115,3 +120,38 @@ def test_before_notify_edits_to_data_shared_by_event_and_context(sent_request):
 def test_params_filters_can_filter_whole_sections(sent_request, key):
     request = sent_request({"a": 1}, event={"b": 2}, params_filters=[key])
     assert request[key] == "[FILTERED]"
+
+
+@pytest.mark.parametrize("wrap", [ChainMap, UserDict, MappingProxyType, MultiDict])
+@pytest.mark.parametrize("section", ["params", "context", "request"])
+def test_wrapped_data_is_filtered(sent_request, wrap, section):
+    def before_notify(notice):
+        request = notice.payload["request"]
+        if section == "request":
+            notice.payload["request"] = wrap(request)
+        else:
+            request[section] = wrap(request[section])
+        return notice
+
+    secret = {"password": "secret-value"}
+    request = sent_request({"user": secret}, before_notify, event=secret)
+
+    assert "secret-value" not in json.dumps(request, cls=StringReprJSONEncoder)
+    assert request["context"]["user"] == {"password": "[FILTERED]"}
+    assert request["params"]["event"] == {"password": "[FILTERED]"}
+
+
+def test_data_is_filtered_when_before_notify_changes_the_environment(monkeypatch):
+    monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", "test")
+    honeybadger = Honeybadger()
+
+    def before_notify(notice):
+        notice.component  # Builds the payload.
+        monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME")
+        return notice
+
+    honeybadger.config.before_notify = before_notify
+    with patch.object(honeybadger, "_connection") as connection:
+        honeybadger.notify(error_class="TestError", context={"password": "x"})
+    _, notice = connection.return_value.send_notice.call_args[0]
+    assert notice.payload["request"]["context"] == {"password": "[FILTERED]"}
