@@ -3,6 +3,25 @@ All notable changes to this project will be documented in this file. See [Keep a
 CHANGELOG](http://keepachangelog.com/) for how to update this file. This project
 adheres to [Semantic Versioning](http://semver.org/).
 
+## [1.3.1](https://github.com/honeybadger-io/honeybadger-python/compare/v1.3.0...v1.3.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* avoid quadratic regex cost (and inflated query durations) from default db query exclusions ([#282](https://github.com/honeybadger-io/honeybadger-python/issues/282)) ([5e22fc8](https://github.com/honeybadger-io/honeybadger-python/commit/5e22fc8beb82925417c37c5d7d70965b68a7fb0a))
+* cut down a notice that is too large for the API ([#292](https://github.com/honeybadger-io/honeybadger-python/issues/292)) ([52b0292](https://github.com/honeybadger-io/honeybadger-python/commit/52b0292bce20fd296ad8cffa9fde3a5495e94c65))
+* don't evaluate lazy objects when copying local variables ([#289](https://github.com/honeybadger-io/honeybadger-python/issues/289)) ([dae90bc](https://github.com/honeybadger-io/honeybadger-python/commit/dae90bc4f6eefd9fe1ab66e324fe9d78e773d02b))
+* filter local variables on a copy ([#288](https://github.com/honeybadger-io/honeybadger-python/issues/288)) ([f85c4cc](https://github.com/honeybadger-io/honeybadger-python/commit/f85c4ccb149f6659a6f9c74849c846e4da3fd6ab)), refs [#198](https://github.com/honeybadger-io/honeybadger-python/issues/198) [#287](https://github.com/honeybadger-io/honeybadger-python/issues/287)
+* filter request data again before a notice is sent ([#290](https://github.com/honeybadger-io/honeybadger-python/issues/290)) ([75de7cb](https://github.com/honeybadger-io/honeybadger-python/commit/75de7cb3c6956552d294b85e474a63b37e0d1153))
+* log errors from sending a notice instead of raising them ([#291](https://github.com/honeybadger-io/honeybadger-python/issues/291)) ([4231d16](https://github.com/honeybadger-io/honeybadger-python/commit/4231d16f9222d2c70d6f09ae6e265143b2793254))
+* match whole table names in default db query exclusions ([#285](https://github.com/honeybadger-io/honeybadger-python/issues/285)) ([d6550de](https://github.com/honeybadger-io/honeybadger-python/commit/d6550deaa951f5ab724e1a9e2e3212180e60cf51)), refs [#283](https://github.com/honeybadger-io/honeybadger-python/issues/283)
+* never raise from db instrumentation into the application ([#286](https://github.com/honeybadger-io/honeybadger-python/issues/286)) ([4cb6286](https://github.com/honeybadger-io/honeybadger-python/commit/4cb62868c0187ac29443d1ded6db3e89fb45e854)), refs [#284](https://github.com/honeybadger-io/honeybadger-python/issues/284)
+
+
+### Documentation
+
+* trim README and point to docs site ([#276](https://github.com/honeybadger-io/honeybadger-python/issues/276)) ([f85f978](https://github.com/honeybadger-io/honeybadger-python/commit/f85f9784e5023be027ba15b753488d86528a8d8e))
+
 ## [1.3.0](https://github.com/honeybadger-io/honeybadger-python/compare/v1.2.4...v1.3.0) (2026-07-20)
 
 
