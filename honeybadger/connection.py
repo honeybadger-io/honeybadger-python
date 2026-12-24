@@ -4,8 +4,8 @@ import threading
 
 from urllib.error import HTTPError, URLError
 from six.moves.urllib import request
-from six import b
 
+from .notice_json import encode_notice
 from .utils import StringReprJSONEncoder
 from .types import EventsSendResult, EventsSendStatus
 
@@ -31,7 +31,7 @@ def _make_http_request(path, config, payload):
 
     request_object = request.Request(
         url=config.endpoint + path,
-        data=b(json.dumps(payload, cls=StringReprJSONEncoder)),
+        data=encode_notice(payload),
     )
     request_object.add_header("X-Api-Key", config.api_key)
     request_object.add_header("Content-Type", "application/json")

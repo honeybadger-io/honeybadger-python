@@ -44,6 +44,38 @@ def test_filtered_copy_filters_at_every_depth():
     assert filtered_copy(data, ["password"]) == expected
 
 
+def nested(levels, value):
+    """value inside `levels` lists, so that value is at nesting level `levels`."""
+    for _ in range(levels):
+        value = [value]
+    return value
+
+
+def test_filtered_copy_copies_data_nested_19_levels():
+    data = nested(19, {"a": 1, "b": "text"})
+
+    assert filtered_copy(data, []) == data
+
+
+def test_filtered_copy_replaces_a_container_at_level_20():
+    for container in ({"a": 1}, [1], (1,)):
+        data = nested(20, container)
+
+        assert filtered_copy(data, []) == nested(20, "[DEPTH]")
+
+    assert filtered_copy(nested(500, 1), []) == nested(20, "[DEPTH]")
+    # A value that is not a container is not replaced.
+    assert filtered_copy(nested(20, "text"), []) == nested(20, "text")
+
+
+def test_filtered_copy_filters_a_key_above_the_depth_limit():
+    data = nested(19, {"password": {"a": 1}, "deep": {"password": "secret"}})
+
+    assert filtered_copy(data, ["password"]) == nested(
+        19, {"password": "[FILTERED]", "deep": "[DEPTH]"}
+    )
+
+
 def test_filtered_copy_does_not_change_data():
     data = {"nested": {"password": "x"}, "list": [{"password": "y"}]}
     filtered_copy(data, ["password"])
@@ -166,11 +198,12 @@ def test_filtered_copy_does_not_grow_when_containers_share_each_other():
 
     assert count(filtered_copy(nodes, [])) == 31
 
+    # Under the depth limit, so only "[REPEATED]" keeps the copy small.
     tree = ("leaf",)
-    for _ in range(100):
+    for _ in range(15):
         tree = (tree, tree)
     copy = filtered_copy(tree, [])
-    for _ in range(100):
+    for _ in range(15):
         assert copy[1] == "[REPEATED]"
         copy = copy[0]
     assert copy == ("leaf",)

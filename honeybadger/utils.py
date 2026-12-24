@@ -81,6 +81,9 @@ COPIED_TYPES = (*COPIED_MAPPING_TYPES, list, tuple)
 
 JSON_KEY_TYPES = (str, int, float, bool, type(None))
 
+# The same limit and marker as honeybadger-ruby.
+MAX_DEPTH = 20
+
 
 def _mapping_items(mapping):
     if not issubclass(type(mapping), ChainMap):
@@ -102,17 +105,21 @@ def filtered_copy(data, filter_keys):
     Unlike filter_dict, this doesn't write to data, so it is safe for data the
     app still uses.
 
+    A container at nesting level MAX_DEPTH becomes "[DEPTH]". data is level 0.
+
     A container that isn't empty is copied only once. If it appears again,
     including inside itself, it becomes "[REPEATED]". This keeps the copy from
     growing larger than data.
     """
     seen = set()  # ids of the containers that were copied
 
-    def copy(value):
+    def copy(value, level=0):
         # isinstance reads __class__, which makes lazy proxies (Django's
         # SimpleLazyObject, for example) evaluate. type() doesn't.
         if not issubclass(type(value), COPIED_TYPES):
             return value
+        if level >= MAX_DEPTH:
+            return "[DEPTH]"
         if id(value) in seen:
             return "[REPEATED]"
 
@@ -131,11 +138,11 @@ def filtered_copy(data, filter_keys):
             seen.add(id(value))
 
         if isinstance(value, list):
-            return [copy(item) for item in items]
+            return [copy(item, level + 1) for item in items]
         if isinstance(value, tuple):
-            return tuple(copy(item) for item in items)
+            return tuple(copy(item, level + 1) for item in items)
         return {
-            key: "[FILTERED]" if key in filter_keys else copy(item)
+            key: "[FILTERED]" if key in filter_keys else copy(item, level + 1)
             for key, item in items
         }
 
