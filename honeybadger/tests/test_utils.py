@@ -185,6 +185,13 @@ def test_filter_dict_limits_repeated_text():
         assert leaves == [leaf] * 11 + ["[TRUNCATED]"] * 89
 
 
+def test_filter_dict_does_not_count_filtered_text_as_repeated():
+    account = {"id": 42, "password": "x" * 1000, ("a", "b"): "x" * 1000}
+    with patch("honeybadger.utils.MAX_REPEATED_TEXT", 10_000):
+        filtered = filter_dict({"rows": [account] * 100}, ["password"])
+    assert filtered["rows"] == [{"id": 42, "password": "[FILTERED]"}] * 100
+
+
 def test_filter_dict_copies_mapping_wrappers():
     inner = {"password": "x", "a": 1}
     for wrapper in (ChainMap({}, inner), UserDict(inner), MappingProxyType(inner)):

@@ -1,4 +1,3 @@
-import itertools
 import json
 import time
 import re
@@ -67,12 +66,19 @@ MAX_REPEATED_ITEMS = 10_000
 MAX_REPEATED_TEXT = 256 * 1024
 
 
-def _text_length(container):
+def _text_length(container, filter_keys):
+    """Total length of the text directly in container that will be sent."""
     if isinstance(container, MAPPING_TYPES):
-        container = itertools.chain.from_iterable(list(container.items()))
-    return sum(
-        len(item) for item in container if isinstance(item, (str, bytes, bytearray))
-    )
+        items = []
+        for key, value in list(container.items()):
+            if isinstance(key, tuple):
+                continue
+            items.append(key)
+            if key not in filter_keys:
+                items.append(value)
+    else:
+        items = container
+    return sum(len(item) for item in items if isinstance(item, (str, bytes, bytearray)))
 
 
 def filter_dict(data, filter_keys, remove_keys=False):
@@ -103,7 +109,7 @@ def filter_dict(data, filter_keys, remove_keys=False):
             if repeated_items + len(value) > MAX_REPEATED_ITEMS:
                 return "[TRUNCATED]"
             repeated_items += len(value)
-            text = _text_length(value)
+            text = _text_length(value, filter_keys)
             if repeated_text + text > MAX_REPEATED_TEXT:
                 return "[TRUNCATED]"
             repeated_text += text
