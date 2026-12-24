@@ -82,6 +82,19 @@ COPIED_TYPES = (*COPIED_MAPPING_TYPES, list, tuple)
 JSON_KEY_TYPES = (str, int, float, bool, type(None))
 
 
+def _mapping_items(mapping):
+    if not issubclass(type(mapping), ChainMap):
+        return list(mapping.items())
+    # ChainMap.items() looks up each key in each map, which adds the key to a
+    # defaultdict. So merge the maps here, as ChainMap does: the first map
+    # wins. Maps of other types aren't read, as elsewhere in filtered_copy.
+    merged = {}
+    for layer in reversed(list(mapping.maps)):
+        if issubclass(type(layer), COPIED_MAPPING_TYPES):
+            merged.update(_mapping_items(layer))
+    return list(merged.items())
+
+
 def filtered_copy(data, filter_keys):
     """Return a copy of the dicts, lists and tuples in data, with the values
     of filter_keys replaced at every depth. Other values aren't copied.
@@ -109,7 +122,7 @@ def filtered_copy(data, filter_keys):
         else:
             items = [
                 (key, item)
-                for key, item in list(value.items())
+                for key, item in _mapping_items(value)
                 if issubclass(type(key), JSON_KEY_TYPES)
             ]
 

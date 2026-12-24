@@ -1,7 +1,7 @@
 import time
 from unittest.mock import patch
 
-from collections import ChainMap, UserDict
+from collections import ChainMap, UserDict, defaultdict
 from collections.abc import Mapping
 from types import MappingProxyType
 
@@ -74,6 +74,26 @@ class UnreadableMapping(Mapping):
 def test_filtered_copy_does_not_read_other_mappings():
     mapping = UnreadableMapping()
     assert filtered_copy({"m": mapping}, [])["m"] is mapping
+
+
+def test_filtered_copy_does_not_add_keys_to_a_defaultdict_in_a_chain_map():
+    first = defaultdict(list)
+    data = {"m": ChainMap(first, {"mode": "prod"})}
+    assert filtered_copy(data, []) == {"m": {"mode": "prod"}}
+    assert first == {}
+
+
+def test_filtered_copy_reads_chain_map_layers_as_chain_map_does():
+    inner = ChainMap(defaultdict(list), UserDict({"b": "inner", "c": "inner"}))
+    chain = ChainMap({"a": "first"}, MappingProxyType({"a": "x", "b": "second"}), inner)
+    copy = filtered_copy(chain, [])
+    assert copy == {"a": "first", "b": "second", "c": "inner"}
+    assert list(copy) == ["b", "c", "a"] == list(chain)
+
+
+def test_filtered_copy_does_not_read_other_mappings_in_a_chain_map():
+    chain = ChainMap({"a": 1}, UnreadableMapping(), ["not a mapping"])
+    assert filtered_copy({"m": chain}, []) == {"m": {"a": 1}}
 
 
 def test_filtered_copy_does_not_read_filtered_values():
