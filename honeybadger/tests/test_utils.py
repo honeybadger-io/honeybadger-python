@@ -1,5 +1,7 @@
+import gc
 import json
 import time
+import weakref
 from unittest.mock import patch
 
 from honeybadger.utils import (
@@ -136,16 +138,33 @@ def test_sanitize_request_id():
 
 
 def test_filter_dict_is_bounded_for_densely_linked_data():
-    nodes = [{"id": i, "password": "secret"} for i in range(40)]
+    # Small enough to finish, and fail, if the limit is ever removed.
+    nodes = [{"id": i, "password": "secret"} for i in range(8)]
     for node in nodes:
         node["peers"] = [peer for peer in nodes if peer is not node]
 
-    start = time.monotonic()
-    serialized = json.dumps(filter_dict({"nodes": nodes}, ["password"]))
-    assert time.monotonic() - start < 5
+    with patch("honeybadger.utils.MAX_REPEATED_ITEMS", 100):
+        serialized = json.dumps(filter_dict({"nodes": nodes}, ["password"]))
 
     assert "secret" not in serialized
     assert "[TRUNCATED]" in serialized
+    assert serialized.count('"id"') <= 100
+
+
+def test_filter_dict_does_not_keep_app_data_alive():
+    class Secret:
+        pass
+
+    secret = Secret()
+    ref = weakref.ref(secret)
+    data = {"nested": {"password": secret}}
+    gc.disable()
+    try:
+        filter_dict(data, ["password"])
+        del data, secret
+        assert ref() is None
+    finally:
+        gc.enable()
 
 
 def test_filter_dict_does_not_truncate_large_data_without_repeats():

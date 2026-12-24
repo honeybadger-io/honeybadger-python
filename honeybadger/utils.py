@@ -106,7 +106,12 @@ def filter_dict(data, filter_keys, remove_keys=False):
         finally:
             active.remove(id(value))
 
-    return redact(data, remove_keys)
+    try:
+        return redact(data, remove_keys)
+    finally:
+        # redact refers to itself, so without this the app's data would stay in
+        # memory until the next garbage collection.
+        seen.clear()
 
 
 PREFIX = "HONEYBADGER_"

@@ -154,3 +154,34 @@ def test_context_and_tag_edits_after_payload_is_built(plugin_class, context):
             "plan": "pro",
         }
     assert user == {"name": "ann", "password": "secret"}
+
+
+def test_notice_does_not_change_the_callers_context():
+    context = {"email": "ann@example.com"}
+    notice = Notice(
+        error_class="TestError",
+        error_message="Test message",
+        context=context,
+        config=Configuration(),
+    )
+    notice.context.pop("email")
+    assert context == {"email": "ann@example.com"}
+
+
+def test_payload_when_params_filters_match_payload_keys():
+    plugin = ASGIHoneybadger.__new__(ASGIHoneybadger)
+    plugin.name = "test"
+    plugin.supports = lambda config, context: True
+    manager = PluginManager()
+    manager.register(plugin)
+
+    with patch("honeybadger.payload.default_plugin_manager", manager), patch(
+        "honeybadger.honeybadger.config",
+        Configuration(params_filters=["request", "error"]),
+    ):
+        payload = Notice(
+            error_class="TestError", context={"a": 1}, config=Configuration()
+        ).payload
+
+    assert payload["request"] == "[FILTERED]"
+    assert payload["error"] == "[FILTERED]"

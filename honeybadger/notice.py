@@ -10,7 +10,9 @@ class Notice(object):
         self.exc_traceback = kwargs.get("exc_traceback", None)
         self.fingerprint = kwargs.get("fingerprint", None)
         self.config = kwargs.get("config", None)
-        self.context = kwargs.get("context", {})
+        context = kwargs.get("context", {})
+        # Copy it, because we change it below and when the payload is built.
+        self.context = dict(context) if isinstance(context, dict) else context
         self.request_id = kwargs.get("request_id", None)
         self.tags = self._construct_tags(kwargs.get("tags", []))
 
@@ -46,8 +48,9 @@ class Notice(object):
         Move the filtered values into our own objects and put those in the
         payload, so later changes to notice.context and notice.tags are sent.
         """
-        request = payload.get("request", {})
-        context = request.get("context")
+        # params_filters can replace any of these values with "[FILTERED]".
+        request = payload.get("request")
+        context = request.get("context") if isinstance(request, dict) else None
         if (
             isinstance(context, dict)
             and isinstance(self.context, dict)
@@ -57,8 +60,8 @@ class Notice(object):
             self.context.update(context)
             request["context"] = self.context
 
-        error = payload.get("error", {})
-        tags = error.get("tags")
+        error = payload.get("error")
+        tags = error.get("tags") if isinstance(error, dict) else None
         if isinstance(tags, list) and tags is not self.tags:
             self.tags[:] = tags
             error["tags"] = self.tags
