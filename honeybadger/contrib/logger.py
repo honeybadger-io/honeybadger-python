@@ -38,8 +38,9 @@ class HoneybadgerHandler(logging.Handler):
         }
 
     def emit(self, record):
-        # A notice about a failed send would fail too, and log again, without end.
-        if record.name == "honeybadger.connection":
+        # A notice about a failed send would fail too, and log again, without
+        # end. So would a notice about a notice that is too large.
+        if record.name in ("honeybadger.connection", "honeybadger.notice_json"):
             return
 
         try:

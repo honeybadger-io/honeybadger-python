@@ -339,7 +339,7 @@ def test_create_payload_does_not_change_local_variables():
     assert user == {"name": "ann", "login": {"password": "secret"}}
 
 
-def test_create_payload_with_local_variable_that_cannot_be_copied():
+def test_create_payload_with_local_variable_that_is_nested_too_deeply():
     def function():
         deep = current = {"password": "secret"}
         for _ in range(sys.getrecursionlimit()):
@@ -349,12 +349,27 @@ def test_create_payload_with_local_variable_that_cannot_be_copied():
 
     payload = payload_with_locals(function)
 
+    # The variable is level 0, so the dict at level 20 is replaced.
+    expected = "[DEPTH]"
+    for _ in range(19):
+        expected = {"nested": expected}
     assert payload["request"]["local_variables"] == {
-        "deep": "[UNSERIALIZABLE]",
+        "deep": {"password": "[FILTERED]", "nested": expected},
         "current": {},
         "other": 1,
         "_": sys.getrecursionlimit() - 1,
     }
+
+
+def test_create_payload_with_local_variable_that_cannot_be_copied():
+    def function():
+        secret = {"password": "secret"}
+        raise Exception("Test")
+
+    with patch("honeybadger.payload.filtered_copy", side_effect=RecursionError):
+        payload = payload_with_locals(function)
+
+    assert payload["request"]["local_variables"] == {"secret": "[UNSERIALIZABLE]"}
 
 
 def test_local_variables_payload_drops_names_that_are_not_strings():

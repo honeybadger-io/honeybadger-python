@@ -944,7 +944,7 @@ def test_notify_does_not_mark_data_shared_between_request_sections_as_repeated()
     assert payload["request"]["context"] == {"order": {"id": 1}}
 
 
-def test_notify_replaces_request_data_that_cannot_be_filtered():
+def test_notify_cuts_request_data_that_is_nested_too_deeply():
     too_deep = []
     for _ in range(sys.getrecursionlimit() * 2):
         too_deep = [too_deep]
@@ -955,6 +955,25 @@ def test_notify_replaces_request_data_that_cannot_be_filtered():
         error_message="Test.",
         context={"password": "secret", "nested": too_deep},
     )
+
+    # The context is level 0, so the list at level 20 is replaced.
+    expected = "[DEPTH]"
+    for _ in range(19):
+        expected = [expected]
+    assert payload["request"]["context"] == {
+        "password": "[FILTERED]",
+        "nested": expected,
+    }
+
+
+def test_notify_replaces_request_data_that_cannot_be_filtered():
+    with patch("honeybadger.core.filtered_copy", side_effect=RecursionError):
+        payload = sent_payload(
+            configured_honeybadger(),
+            error_class="Exception",
+            error_message="Test.",
+            context={"password": "secret"},
+        )
 
     assert payload["request"]["context"] == "[UNSERIALIZABLE]"
 
