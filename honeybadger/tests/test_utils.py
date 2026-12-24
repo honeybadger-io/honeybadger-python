@@ -125,6 +125,17 @@ def test_filtered_copy_does_not_inspect_filtered_values():
     assert filtered_copy(data, ["password"]) == {"password": "[FILTERED]", "a": 1}
 
 
+def test_filtered_copy_does_not_evaluate_lazy_values():
+    lazy = Unreadable()
+    copy = filtered_copy({"a": lazy, "b": [lazy]}, ["password"])
+    assert copy["a"] is lazy
+    assert copy["b"][0] is lazy
+
+
+def test_filtered_copy_does_not_evaluate_lazy_keys():
+    assert filtered_copy({"a": {Unreadable(): 1, "b": 2}}, []) == {"a": {"b": 2}}
+
+
 def test_filtered_copy_does_not_grow_when_containers_share_each_other():
     nodes = [[] for _ in range(30)]
     for node in nodes:

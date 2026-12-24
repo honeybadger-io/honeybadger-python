@@ -174,6 +174,10 @@ def local_variables_payload(f_locals, filter_keys):
     variables = {}
     # On Python 3.13+ f_locals is a FrameLocalsProxy (PEP 667), not a dict.
     for name, value in dict(f_locals).items():
+        # Code can write other keys into a frame's locals, and json.dumps
+        # raises on some of them.
+        if not issubclass(type(name), str):
+            continue
         if name in filter_keys:
             variables[name] = "[FILTERED]"
             continue
