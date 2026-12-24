@@ -1,3 +1,5 @@
+import copy
+
 import pytest
 import threading
 from unittest.mock import patch
@@ -185,3 +187,34 @@ def test_payload_when_params_filters_match_payload_keys():
 
     assert payload["request"] == "[FILTERED]"
     assert payload["error"] == "[FILTERED]"
+
+
+def test_edits_through_nested_references_taken_before_payload_is_built():
+    plugin = AWSLambdaPlugin.__new__(AWSLambdaPlugin)
+    plugin.name = "test"
+    plugin.supports = lambda config, context: True
+    manager = PluginManager()
+    manager.register(plugin)
+    context = {
+        "user": {"email": "ann@example.com", "password": "secret"},
+        "users": [{"email": "bob@example.com"}],
+        "pair": ({"email": "cat@example.com"},),
+    }
+    original = copy.deepcopy(context)
+
+    with patch("honeybadger.payload.default_plugin_manager", manager):
+        notice = Notice(error_class="E", context=context, config=Configuration())
+        user = notice.context["user"]
+        listed = notice.context["users"][0]
+        paired = notice.context["pair"][0]
+        payload = notice.payload
+
+    for held in (user, listed, paired):
+        held.pop("email")
+
+    assert payload["request"]["context"] == {
+        "user": {"password": "[FILTERED]"},
+        "users": [{}],
+        "pair": ({},),
+    }
+    assert context == original

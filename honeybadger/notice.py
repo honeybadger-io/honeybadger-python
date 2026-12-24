@@ -1,5 +1,26 @@
 from functools import cached_property
 from .payload import create_payload
+from .utils import filter_dict
+
+
+def _update_in_place(target, source):
+    """
+    Give target the contents of source, but keep target's own nested dicts and
+    lists, so references to them stay valid.
+    """
+    if isinstance(target, dict) and isinstance(source, dict):
+        merged = {k: _update_in_place(target.get(k), v) for k, v in source.items()}
+        target.clear()
+        target.update(merged)
+        return target
+    if isinstance(target, (list, tuple)) and type(target) is type(source):
+        if len(target) == len(source):
+            merged = [_update_in_place(t, s) for t, s in zip(target, source)]
+            if isinstance(target, tuple):
+                return tuple(merged)
+            target[:] = merged
+            return target
+    return source
 
 
 class Notice(object):
@@ -11,8 +32,11 @@ class Notice(object):
         self.fingerprint = kwargs.get("fingerprint", None)
         self.config = kwargs.get("config", None)
         context = kwargs.get("context", {})
-        # Copy it, because we change it below and when the payload is built.
-        self.context = dict(context) if isinstance(context, dict) else context
+        # Copy nested containers too, because we change them when the payload is
+        # built, and before_notify callbacks may change them.
+        self.context = (
+            filter_dict(dict(context), []) if isinstance(context, dict) else context
+        )
         self.request_id = kwargs.get("request_id", None)
         self.tags = self._construct_tags(kwargs.get("tags", []))
 
@@ -56,9 +80,7 @@ class Notice(object):
             and isinstance(self.context, dict)
             and context is not self.context
         ):
-            self.context.clear()
-            self.context.update(context)
-            request["context"] = self.context
+            request["context"] = _update_in_place(self.context, context)
 
         error = payload.get("error")
         tags = error.get("tags") if isinstance(error, dict) else None

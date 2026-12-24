@@ -172,6 +172,12 @@ def test_filter_dict_does_not_truncate_large_data_without_repeats():
     assert filter_dict(data, ["password"]) == data
 
 
+def test_filter_dict_keeps_ordinary_shared_data():
+    rows = [{"id": i, "a": 1, "b": 2, "c": 3, "d": 4} for i in range(600)]
+    data = {"rows": rows, "by_id": {row["id"]: row for row in rows}}
+    assert filter_dict(data, ["password"]) == data
+
+
 def test_filter_dict_limits_depth():
     chain = None
     for i in range(5000):

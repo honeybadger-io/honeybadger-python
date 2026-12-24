@@ -53,7 +53,7 @@ MAX_DEPTH = 100
 # exponentially when containers reference each other. After copying this many
 # repeated items, further repeats are replaced with "[TRUNCATED]". Data that
 # appears only once never counts towards the limit.
-MAX_REPEATED_ITEMS = 100_000
+MAX_REPEATED_ITEMS = 10_000
 
 
 def filter_dict(data, filter_keys, remove_keys=False):
