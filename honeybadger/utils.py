@@ -96,7 +96,9 @@ def filtered_copy(data, filter_keys):
     seen = set()  # ids of the containers that were copied
 
     def copy(value):
-        if not isinstance(value, COPIED_TYPES):
+        # isinstance reads __class__, which makes lazy proxies (Django's
+        # SimpleLazyObject, for example) evaluate. type() doesn't.
+        if not issubclass(type(value), COPIED_TYPES):
             return value
         if id(value) in seen:
             return "[REPEATED]"
@@ -108,7 +110,7 @@ def filtered_copy(data, filter_keys):
             items = [
                 (key, item)
                 for key, item in list(value.items())
-                if isinstance(key, JSON_KEY_TYPES)
+                if issubclass(type(key), JSON_KEY_TYPES)
             ]
 
         # Python shares one empty tuple, so empty containers aren't tracked.

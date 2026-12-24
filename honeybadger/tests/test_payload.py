@@ -7,6 +7,7 @@ import sys
 from honeybadger.payload import (
     create_payload,
     error_payload,
+    local_variables_payload,
     server_payload,
     MAX_CAUSE_DEPTH,
 )
@@ -354,6 +355,11 @@ def test_create_payload_with_local_variable_that_cannot_be_copied():
         "other": 1,
         "_": sys.getrecursionlimit() - 1,
     }
+
+
+def test_local_variables_payload_drops_names_that_are_not_strings():
+    f_locals = {("a", "b"): 1, "ok": 2}
+    assert local_variables_payload(f_locals, []) == {"ok": 2}
 
 
 def test_create_payload_with_correlation_context():
