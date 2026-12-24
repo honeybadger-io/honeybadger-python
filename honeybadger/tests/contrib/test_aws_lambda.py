@@ -10,40 +10,44 @@ from honeybadger.plugins import PluginManager
 
 
 @pytest.fixture
-def sent_context():
-    """Returns a function that notifies in Lambda and returns the sent context."""
+def sent_request():
+    """Returns a function that notifies in Lambda and returns the sent request."""
     # Skip __init__, which needs a Lambda bootstrap module.
     plugin = AWSLambdaPlugin.__new__(AWSLambdaPlugin)
     plugin.name = "AWSLambda"
     manager = PluginManager()
     manager.register(plugin)
 
-    def notify(context, before_notify=lambda notice: notice, **config):
+    def notify(context, before_notify=lambda notice: notice, event=None, **config):
         honeybadger = Honeybadger()
         honeybadger.config.set_config_from_dict(config)
         honeybadger.config.before_notify = before_notify
         with patch("honeybadger.payload.default_plugin_manager", manager), patch.object(
             Configuration, "is_aws_lambda_environment", True
-        ), patch.object(honeybadger, "_connection") as connection:
+        ), patch(
+            "honeybadger.contrib.aws_lambda.current_event", return_value=event
+        ), patch.object(
+            honeybadger, "_connection"
+        ) as connection:
             honeybadger.notify(error_class="TestError", context=context)
         _, notice = connection.return_value.send_notice.call_args[0]
-        return notice.payload["request"]["context"]
+        return notice.payload["request"]
 
     return notify
 
 
-def test_context_is_filtered_without_changing_app_data(sent_context):
+def test_context_is_filtered_without_changing_app_data(sent_request):
     context = {"user": {"name": "ann", "password": "x"}, "users": [{"password": "y"}]}
     original = copy.deepcopy(context)
 
-    assert sent_context(context) == {
+    assert sent_request(context)["context"] == {
         "user": {"name": "ann", "password": "[FILTERED]"},
         "users": [{"password": "[FILTERED]"}],
     }
     assert context == original
 
 
-def test_before_notify_edits_after_payload_is_built_are_sent(sent_context):
+def test_before_notify_edits_after_payload_is_built_are_sent(sent_request):
     user = {"email": "ann@example.com", "password": "x"}
 
     def before_notify(notice):
@@ -55,14 +59,14 @@ def test_before_notify_edits_after_payload_is_built_are_sent(sent_context):
         return notice
 
     context = {"user": user, "users": [user], "secret_plan": 1}
-    assert sent_context(context, before_notify) == {
+    assert sent_request(context, before_notify)["context"] == {
         "user": {"password": "[FILTERED]"},
         "users": [{"password": "[FILTERED]"}],
         "release": "1",
     }
 
 
-def test_app_data_added_by_before_notify_is_filtered_but_not_changed(sent_context):
+def test_app_data_added_by_before_notify_is_filtered_but_not_changed(sent_request):
     users = [{"password": "x"}]
 
     def before_notify(notice):
@@ -70,12 +74,44 @@ def test_app_data_added_by_before_notify_is_filtered_but_not_changed(sent_contex
         notice.component  # Builds the payload.
         return notice
 
-    assert sent_context({"a": 1}, before_notify) == {
+    assert sent_request({"a": 1}, before_notify)["context"] == {
         "a": 1,
         "users": [{"password": "[FILTERED]"}],
     }
     assert users == [{"password": "x"}]
 
 
-def test_params_filters_can_filter_the_whole_context(sent_context):
-    assert sent_context({"a": 1}, params_filters=["context"]) == "[FILTERED]"
+def test_event_is_filtered_without_changing_app_data(sent_request):
+    event = {"body": {"password": "x"}, "records": [{"password": "y"}]}
+    original = copy.deepcopy(event)
+
+    assert sent_request({}, event=event)["params"] == {
+        "event": {
+            "body": {"password": "[FILTERED]"},
+            "records": [{"password": "[FILTERED]"}],
+        }
+    }
+    assert event == original
+
+
+def test_before_notify_edits_to_data_shared_by_event_and_context(sent_request):
+    user = {"email": "ann@example.com", "password": "x"}
+
+    def before_notify(notice):
+        notice.component  # Builds the payload.
+        notice.context["user"].pop("email")
+        notice.params["added"] = {"password": "y"}
+        return notice
+
+    request = sent_request({"user": user}, before_notify, event={"owner": user})
+    assert request["context"] == {"user": {"password": "[FILTERED]"}}
+    assert request["params"] == {
+        "event": {"owner": {"password": "[FILTERED]"}},
+        "added": {"password": "[FILTERED]"},
+    }
+
+
+@pytest.mark.parametrize("key", ["params", "context"])
+def test_params_filters_can_filter_whole_sections(sent_request, key):
+    request = sent_request({"a": 1}, event={"b": 2}, params_filters=[key])
+    assert request[key] == "[FILTERED]"

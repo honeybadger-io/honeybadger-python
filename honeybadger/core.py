@@ -55,15 +55,14 @@ class Honeybadger(object):
             return None
 
         if self.config.is_aws_lambda_environment:
-            # Filter a copy after the callback, so its changes are sent and the
+            # Filter copies after the callback, so its changes are sent and the
             # app's own data isn't changed.
             request = notice.payload.get("request")
             if isinstance(request, dict):
-                # Keep the "context" key, because params_filters may match it.
-                filtered = filter_dict(
-                    {"context": request.get("context")}, self.config.params_filters
-                )
-                request.update(filtered)
+                unfiltered = {
+                    key: request[key] for key in ("params", "context") if key in request
+                }
+                request.update(filter_dict(unfiltered, self.config.params_filters))
 
         return self._connection().send_notice(self.config, notice)
 

@@ -4,7 +4,6 @@ from typing import Any, Callable, Dict, Optional, TypeVar, cast
 
 from honeybadger import honeybadger
 from honeybadger.plugins import Plugin
-from honeybadger.utils import filter_dict
 
 from threading import local
 
@@ -128,11 +127,10 @@ class AWSLambdaPlugin(Plugin):
         Generate payload by checking the lambda's
         request event
         """
-        # Honeybadger._send_notice filters the context after before_notify runs, so
-        # that changes made by the callback are kept.
-        request_payload = {"params": {"event": current_event()}}
+        # Honeybadger._send_notice filters these after before_notify runs, so that
+        # changes made by the callback are kept.
         default_payload["request"].update(
-            filter_dict(request_payload, config.params_filters)
+            {"params": {"event": current_event()}, "context": context}
         )
 
         AWS_ENV_MAP = (
