@@ -1,10 +1,12 @@
 import json
+import sys
 import threading
 
 import pytest
 import asyncio
 
 from .utils import mock_urlopen
+from .test_utils import Unreadable
 from honeybadger import Honeybadger
 from mock import MagicMock, patch
 from honeybadger.config import Configuration
@@ -765,3 +767,215 @@ def test_notify_returns_none_when_exception_excluded():
 
         assert mock_send.call_count == 0
         assert result is None
+
+
+# The final filtering step in _send_notice
+
+
+def sent_payload(hb, **notify_kwargs):
+    """Call hb.notify and return the payload that was sent to the API."""
+    sent = {}
+
+    def capture(request):
+        sent.update(json.loads(request.data.decode("utf-8")))
+
+    with mock_urlopen(capture):
+        hb.notify(**notify_kwargs)
+    return sent
+
+
+def configured_honeybadger(**config):
+    hb = Honeybadger()
+    hb.configure(api_key="aaa", force_report_data=True, force_sync=True, **config)
+    return hb
+
+
+def test_notify_filters_context():
+    user = {"name": "alice", "password": "secret"}
+    context = {"user": user, "password": "4111", "logins": [{"password": "old"}]}
+
+    payload = sent_payload(
+        configured_honeybadger(),
+        error_class="Exception",
+        error_message="Test.",
+        context=context,
+    )
+
+    assert payload["request"]["context"] == {
+        "user": {"name": "alice", "password": "[FILTERED]"},
+        "password": "[FILTERED]",
+        "logins": [{"password": "[FILTERED]"}],
+    }
+    # The app's data isn't changed.
+    assert user == {"name": "alice", "password": "secret"}
+    assert context == {
+        "user": user,
+        "password": "4111",
+        "logins": [{"password": "old"}],
+    }
+
+
+def test_notify_filters_data_added_by_before_notify():
+    added = {
+        "params": {"users": [{"password": "secret"}]},
+        "session": {"token": ({"password": "secret"},)},
+        "cgi_data": {"HTTP_COOKIE": {"password": "secret"}},
+        "local_variables": {"form": {"password": "secret"}},
+    }
+
+    def before_notify(notice):
+        notice.params = added["params"]
+        notice.session = added["session"]
+        notice.cgi_data = added["cgi_data"]
+        notice.local_variables = added["local_variables"]
+        notice.context["account"] = {"password": "secret"}
+        return notice
+
+    payload = sent_payload(
+        configured_honeybadger(before_notify=before_notify),
+        error_class="Exception",
+        error_message="Test.",
+        context={"kept": 1},
+    )
+
+    request = payload["request"]
+    assert request["params"] == {"users": [{"password": "[FILTERED]"}]}
+    assert request["session"] == {"token": [{"password": "[FILTERED]"}]}
+    assert request["cgi_data"] == {"HTTP_COOKIE": {"password": "[FILTERED]"}}
+    assert request["local_variables"] == {"form": {"password": "[FILTERED]"}}
+    assert request["context"] == {
+        "kept": 1,
+        "account": {"password": "[FILTERED]"},
+    }
+    # The callback's data isn't changed.
+    assert added == {
+        "params": {"users": [{"password": "secret"}]},
+        "session": {"token": ({"password": "secret"},)},
+        "cgi_data": {"HTTP_COOKIE": {"password": "secret"}},
+        "local_variables": {"form": {"password": "secret"}},
+    }
+
+
+def test_notify_filters_request_keys_added_by_before_notify():
+    shared = {"id": 1, "password": "secret"}
+
+    def before_notify(notice):
+        notice.url = "https://example.com/"
+        notice.payload["request"]["headers"] = {"password": "secret"}
+        notice.payload["request"]["extra"] = [shared]
+        notice.payload["request"]["more"] = [shared]
+        return notice
+
+    payload = sent_payload(
+        configured_honeybadger(before_notify=before_notify),
+        error_class="Exception",
+        error_message="Test.",
+    )
+
+    request = payload["request"]
+    assert request["url"] == "https://example.com/"
+    assert request["headers"] == {"password": "[FILTERED]"}
+    assert request["extra"] == [{"id": 1, "password": "[FILTERED]"}]
+    assert request["more"] == [{"id": 1, "password": "[FILTERED]"}]
+    assert shared == {"id": 1, "password": "secret"}
+
+
+def test_notify_does_not_evaluate_lazy_objects_in_context():
+    lazy = Unreadable()
+
+    payload = sent_payload(
+        configured_honeybadger(),
+        error_class="Exception",
+        error_message="Test.",
+        context={"lazy": lazy, "items": [lazy]},
+    )
+
+    assert payload["request"]["context"] == {"lazy": repr(lazy), "items": [repr(lazy)]}
+
+
+def test_notify_sends_before_notify_edits_to_notice_context():
+    def before_notify(notice):
+        notice.payload  # build the payload first, as a callback may
+        notice.context["added"] = "by callback"
+        del notice.context["removed"]
+        return notice
+
+    payload = sent_payload(
+        configured_honeybadger(before_notify=before_notify),
+        error_class="Exception",
+        error_message="Test.",
+        context={"kept": 1, "removed": 2},
+    )
+
+    assert payload["request"]["context"] == {"kept": 1, "added": "by callback"}
+
+
+def test_notify_does_not_mark_data_shared_between_request_sections_as_repeated():
+    shared = {"id": 1}
+
+    def before_notify(notice):
+        notice.params = {"order": shared}
+        return notice
+
+    payload = sent_payload(
+        configured_honeybadger(before_notify=before_notify),
+        error_class="Exception",
+        error_message="Test.",
+        context={"order": shared},
+    )
+
+    assert payload["request"]["params"] == {"order": {"id": 1}}
+    assert payload["request"]["context"] == {"order": {"id": 1}}
+
+
+def test_notify_replaces_request_data_that_cannot_be_filtered():
+    too_deep = []
+    for _ in range(sys.getrecursionlimit() * 2):
+        too_deep = [too_deep]
+
+    payload = sent_payload(
+        configured_honeybadger(),
+        error_class="Exception",
+        error_message="Test.",
+        context={"password": "secret", "nested": too_deep},
+    )
+
+    assert payload["request"]["context"] == "[UNSERIALIZABLE]"
+
+
+def test_notify_filters_request_data_for_the_fake_connection():
+    context = {"user": {"password": "secret"}}
+    hb = Honeybadger()
+    hb.configure(api_key="aaa", environment="development")
+
+    with patch("honeybadger.fake_connection.send_notice") as send_notice:
+        hb.notify(error_class="Exception", error_message="Test.", context=context)
+
+    (_, notice), _ = send_notice.call_args
+    assert notice.payload["request"]["context"] == {"user": {"password": "[FILTERED]"}}
+    assert context == {"user": {"password": "secret"}}
+
+
+def test_notify_filters_dicts_in_lists_in_the_lambda_event(monkeypatch):
+    from honeybadger.contrib import aws_lambda
+    from honeybadger.plugins import default_plugin_manager
+
+    monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", "my-function")
+    monkeypatch.setitem(
+        default_plugin_manager._registered, "AWSLambda", aws_lambda.AWSLambdaPlugin()
+    )
+    event = {"Records": [{"body": "hello", "password": "secret"}]}
+    aws_lambda.set_event(event)
+
+    try:
+        payload = sent_payload(
+            configured_honeybadger(), error_class="Exception", error_message="Test."
+        )
+    finally:
+        aws_lambda.clear_event()
+
+    assert payload["request"]["params"] == {
+        "event": {"Records": [{"body": "hello", "password": "[FILTERED]"}]}
+    }
+    # The app's event isn't changed.
+    assert event == {"Records": [{"body": "hello", "password": "secret"}]}

@@ -17,6 +17,7 @@ from .events_worker import EventsWorker
 from .config import Configuration
 from .notice import Notice
 from .context_store import ContextStore
+from .utils import filtered_copy
 
 logger = logging.getLogger("honeybadger")
 logger.addHandler(logging.NullHandler())
@@ -52,6 +53,23 @@ class Honeybadger(object):
         if notice.excluded_exception():
             logger.debug("Notice was excluded by exception filter")
             return None
+
+        # Integrations filter the data they add, but that misses dicts inside
+        # lists, most context, and anything before_notify added. So filter a
+        # copy of each part here, after the last code that can change it. Each
+        # part is copied on its own, so data that two parts share isn't marked
+        # "[REPEATED]".
+        payload = notice.payload
+        request = payload.get("request")
+        if isinstance(request, dict):
+            filtered = {}
+            for key, value in list(request.items()):
+                try:
+                    filtered[key] = filtered_copy(value, self.config.params_filters)
+                except Exception:
+                    # For example, data nested too deeply to copy.
+                    filtered[key] = "[UNSERIALIZABLE]"
+            notice.payload = {**payload, "request": filtered}
 
         return self._connection().send_notice(self.config, notice)
 
